@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>La vivorita pero mas purete</title>
+  <style>
+    :root{
+      --accent:#0ea5a4;
+      --bg:#0f172a;
+      --panel-bg: rgba(255,255,255,0.06);
+      --glass: rgba(255,255,255,0.03);
+      --text: #e6eef6;
+      --muted: #9fb0c8;
+      --ui-radius:12px;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,Arial; background:linear-gradient(180deg,var(--bg),#071026); color:var(--text)}
+    .app{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:18px;max-width:1200px;margin:0 auto;box-sizing:border-box}
+    .panel{background:var(--panel-bg);padding:14px;border-radius:var(--ui-radius);backdrop-filter: blur(6px);box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    h1{font-size:18px;margin:0 0 12px}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+    input[type=text],select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--text)}
+    button{background:var(--accent);color:#042026;border:none;padding:8px 10px;border-radius:8px;cursor:pointer;margin-top:10px}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text)}
+    .row{display:flex;gap:8px}
+    .canvas-wrap{display:flex;align-items:center;justify-content:center;padding:10px}
+    canvas{background:transparent;border-radius:10px;box-shadow:0 8px 24px rgba(2,6,23,0.6)}
+    .fruit-options{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+    .fruit-button{padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);cursor:pointer;background:var(--glass);font-size:20px}
+    .controls-mobile{display:none}
+    .meta{font-size:13px;color:var(--muted);margin-top:8px}
+    footer{margin-top:12px;font-size:12px;color:var(--muted)}
+
+    @media (max-width:900px){
+      .app{grid-template-columns:1fr; padding:12px}
+      .controls-mobile{display:flex;gap:8px;justify-content:center;margin-top:8px}
+      .panel{order:2}
+    }
+
+    .touch-pad{position:absolute;left:12px;bottom:12px;display:none}
+    .touch-pad button{width:62px;height:62px;border-radius:12px;border:none;background:rgba(255,255,255,0.06);color:var(--text);font-weight:600}
+    @media (max-width:900px){.touch-pad{display:grid;grid-template-columns:repeat(3,62px);gap:8px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="panel" id="panel">
+      <h1>El juego de la vivorita pero mas fachero</h1>
+      <div class="meta">Elige el fondo y las frutas. Controles: teclado (WASD / flechas) o botones táctiles en móvil.</div>
+
+      <label>Resolución del tablero</label>
+      <div class="row">
+        <select id="sizeSelect">
+          <option value="20">20 x 20 (rápido)</option>
+          <option value="25" selected>25 x 25</option>
+          <option value="30">30 x 30 (más difícil)</option>
+        </select>
+        <input id="cellSize" type="text" value="20" title="Tamaño de celda en píxeles (opcional)" />
+      </div>
+
+      <label>Velocidad (pasos por segundo)</label>
+      <div class="row">
+        <input id="speedRange" type="range" min="4" max="15" value="8" style="flex:1" />
+        <div id="speedLabel" style="width:48px;text-align:center">8</div>
+      </div>
+
+      <label>Fondo</label>
+      <div class="row">
+        <input id="bgColor" type="color" value="#071026" />
+        <input id="bgFile" type="file" accept="image/*" />
+      </div>
+      <label>Frutas (elige una o carga la tuya)</label>
+      <div class="fruit-options" id="fruitOptions">
+        <button class="fruit-button" data-emoji="🍎">🍎</button>
+        <button class="fruit-button" data-emoji="🍇">🍇</button>
+        <button class="fruit-button" data-emoji="🍒">🍒</button>
+        <button class="fruit-button" data-emoji="🍓">🍓</button>
+        <button class="fruit-button" data-emoji="🍊">🍊</button>
+        <input id="fruitFile" type="file" accept="image/*" />
+      </div>
+
+      <div class="row">
+        <button id="startBtn">Iniciar</button>
+        <button id="pauseBtn" class="ghost">Pausa</button>
+        <button id="resetBtn" class="ghost">Reset</button>
+      </div>
+
+      <label>Opciones</label>
+      <div class="row">
+        <label style="flex:1"><input type="checkbox" id="gridToggle" checked /> Mostrar cuadrícula</label>
+        <label style="flex:1"><input type="checkbox" id="wrapToggle" checked /> Bordes atravesables</label>
+      </div>
+
+      <div class="controls-mobile">
+        <button id="saveBtn" class="ghost">Guardar imagen</button>
+        <button id="downloadJSON" class="ghost">Exportar</button>
+      </div>
+
+      <footer>
+        Hecho por Ivan :V — podés guardar tu imagen del tablero o exportar la configuración.
+      </footer>
+    </div>
+
+    <div class="panel" style="position:relative;min-height:520px;display:flex;flex-direction:column">
+      <div class="canvas-wrap" style="flex:1">
+        <canvas id="gameCanvas" width="640" height="640"></canvas>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:space-between;margin-top:10px">
+        <div class="meta">Puntaje: <span id="score">0</span></div>
+        <div class="meta">Estado: <span id="status">Detenido</span></div>
+      </div>
+
+      <div class="touch-pad" id="touchPad">
+        <div></div>
+        <button data-dir="up">▲</button>
+        <div></div>
+        <button data-dir="left">◀</button>
+        <button data-dir="down">▼</button>
+        <button data-dir="right">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let gridCount = parseInt(document.getElementById('sizeSelect').value,10);
+    let cellPx = parseInt(document.getElementById('cellSize').value,10) || Math.floor(canvas.width / gridCount);
+    let speed = parseInt(document.getElementById('speedRange').value,10);
+
+    const scoreEl = document.getElementById('score');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const bgColorInput = document.getElementById('bgColor');
+    const bgFileInput = document.getElementById('bgFile');
+    const fruitFileInput = document.getElementById('fruitFile');
+    const fruitOptions = document.getElementById('fruitOptions');
+    const gridToggle = document.getElementById('gridToggle');
+    const wrapToggle = document.getElementById('wrapToggle');
+    const speedLabel = document.getElementById('speedLabel');
+
+    let bgImage = null;
+    let fruitImage = null;
+    let fruitEmoji = '🍎';
+
+    let snake = [];
+    let dir = {x:1,y:0};
+    let nextDir = {x:1,y:0};
+    let fruit = {x:5,y:5};
+    let score = 0;
+    let lastTick = 0;
+    let interval = 1000 / speed;
+    let running = false;
+
+    function resizeCanvas(){
+      const wrap = canvas.parentElement.getBoundingClientRect();
+      const size = Math.min(wrap.width - 20, window.innerHeight - 220, 900);
+      canvas.width = size - (size % 2);
+      canvas.height = canvas.width;
+      cellPx = Math.floor(canvas.width / gridCount);
+      draw();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function initGame(){
+      snake = [ {x:Math.floor(gridCount/2), y:Math.floor(gridCount/2)} ];
+      dir = {x:1,y:0}; nextDir = {x:1,y:0};
+      placeFruit();
+      score = 0; updateScore();
+      lastTick = performance.now();
+      interval = 1000 / speed;
+      running = false;
+      statusEl.textContent = 'Detenido';
+      draw();
+    }
+
+    function placeFruit(){
+      const occupied = new Set(snake.map(s => s.x+','+s.y));
+      let tries = 0;
+      while(true){
+        const x = Math.floor(Math.random()*gridCount);
+        const y = Math.floor(Math.random()*gridCount);
+        if(!occupied.has(x+','+y)){
+          fruit = {x,y};
+          return;
+        }
+        if(++tries>1000) return; // fallback
+      }
+    }
+
+    function updateScore(){ scoreEl.textContent = score; }
+
+    function start(){ running = true; statusEl.textContent = 'En juego'; }
+    function pause(){ running = false; statusEl.textContent = 'Pausado'; }
+    function reset(){ initGame(); }
+
+    window.addEventListener('keydown', e => {
+      if(e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') setDir(0,-1);
+      if(e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') setDir(0,1);
+      if(e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') setDir(-1,0);
+      if(e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') setDir(1,0);
+      if(e.key === ' '){ if(running) pause(); else start(); }
+    });
+
+    document.getElementById('touchPad').addEventListener('click', e => {
+      const dir = e.target.dataset.dir;
+      if(!dir) return;
+      if(dir==='up') setDir(0,-1);
+      if(dir==='down') setDir(0,1);
+      if(dir==='left') setDir(-1,0);
+      if(dir==='right') setDir(1,0);
+      start();
+    });
+
+    function setDir(x,y){
+      if(x === -dir.x && y === -dir.y) return;
+      nextDir = {x,y};
+    }
+
+    function tick(){
+      dir = nextDir;
+      const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+      if(wrapToggle.checked){
+        head.x = (head.x + gridCount) % gridCount;
+        head.y = (head.y + gridCount) % gridCount;
+      } else {
+        if(head.x < 0 || head.y < 0 || head.x >= gridCount || head.y >= gridCount){
+          gameOver(); return;
+        }
+      }
+
+      for(let s of snake){ if(s.x===head.x && s.y===head.y){ gameOver(); return; } }
+
+      snake.unshift(head);
+      if(head.x===fruit.x && head.y===fruit.y){ score += 1; updateScore(); placeFruit(); }
+      else { snake.pop(); }
+    }
+
+    function gameOver(){ running=false; statusEl.textContent='Game Over'; }
+
+    function draw(){
+      if(bgImage){
+        ctx.drawImage(bgImage, 0,0,canvas.width,canvas.height);
+        ctx.fillStyle = 'rgba(3,8,20,0.5)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      } else {
+        ctx.fillStyle = bgColorInput.value || '#071026';
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+      }
+
+      if(gridToggle.checked){
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        ctx.lineWidth = 1;
+        for(let i=0;i<=gridCount;i++){
+          const p = i*cellPx;
+          ctx.beginPath(); ctx.moveTo(p,0); ctx.lineTo(p,canvas.height); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0,p); ctx.lineTo(canvas.width,p); ctx.stroke();
+        }
+      }
+
+      for(let i=snake.length-1;i>=0;i--){
+        const s = snake[i];
+        const x = s.x*cellPx; const y = s.y*cellPx;
+        const radius = Math.max(2, Math.floor(cellPx*0.15));
+        if(i===0){
+          ctx.fillStyle = '#9ae6b4';
+          roundRect(ctx,x+2,y+2,cellPx-4,cellPx-4,6); ctx.fill();
+        } else {
+          ctx.fillStyle = '#4ade80'; roundRect(ctx,x+2,y+2,cellPx-4,cellPx-4,4); ctx.fill();
+        }
+      }
+
+      const fx = fruit.x*cellPx, fy = fruit.y*cellPx;
+      if(fruitImage){
+        ctx.drawImage(fruitImage, fx+2, fy+2, cellPx-4, cellPx-4);
+      } else {
+        ctx.font = Math.floor(cellPx*0.9)+'px serif';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(fruitEmoji, fx + cellPx/2, fy + cellPx/2 + 2);
+      }
+
+      ctx.font = '12px monospace'; ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.textAlign='left'; ctx.fillText('P: '+score, 8, 16);
+    }
+
+    function roundRect(ctx,x,y,w,h,r){
+      if(w<2*r) r=w/2; if(h<2*r) r=h/2;
+      ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+    }
+
+    function loop(now){
+      requestAnimationFrame(loop);
+      if(!running) { draw(); return; }
+      const elapsed = now - lastTick;
+      if(elapsed > interval){
+        lastTick = now - (elapsed % interval);
+        tick();
+        draw();
+      }
+    }
+
+    startBtn.addEventListener('click', ()=>{ start(); });
+    pauseBtn.addEventListener('click', ()=>{ pause(); });
+    resetBtn.addEventListener('click', ()=>{ reset(); });
+
+    document.getElementById('sizeSelect').addEventListener('change', e=>{
+      gridCount = parseInt(e.target.value,10);
+      cellPx = Math.floor(canvas.width / gridCount);
+      initGame(); resizeCanvas();
+    });
+
+    document.getElementById('cellSize').addEventListener('change', e=>{
+      const v = parseInt(e.target.value,10);
+      if(!isNaN(v) && v>6){ cellPx = v; }
+      draw();
+    });
+
+    document.getElementById('speedRange').addEventListener('input', e=>{
+      speed = parseInt(e.target.value,10); interval = 1000/speed; speedLabel.textContent = speed;
+    });
+
+    fruitOptions.addEventListener('click', e=>{
+      const btn = e.target.closest('.fruit-button');
+      if(!btn) return;
+      const em = btn.dataset.emoji;
+      fruitEmoji = em || '🍎';
+      fruitImage = null;
+      draw();
+    });
+
+    bgFileInput.addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return;
+      const url = URL.createObjectURL(f);
+      const img = new Image(); img.onload = ()=>{ bgImage = img; draw(); URL.revokeObjectURL(url); }; img.src = url;
+    });
+
+    bgColorInput.addEventListener('input', ()=>{ if(!bgImage) draw(); });
+
+    fruitFileInput.addEventListener('change', e=>{
+      const f = e.target.files[0]; if(!f) return;
+      const url = URL.createObjectURL(f);
+      const img = new Image(); img.onload = ()=>{ fruitImage = img; fruitEmoji = null; draw(); URL.revokeObjectURL(url); }; img.src = url;
+    });
+
+    document.getElementById('saveBtn')?.addEventListener('click', ()=>{
+      const data = canvas.toDataURL('image/png');
+      const a = document.createElement('a'); a.href=data; a.download='snake_board.png'; a.click();
+    });
+
+    document.getElementById('downloadJSON')?.addEventListener('click', ()=>{
+      const cfg = {gridCount,cellPx,speed,score,fruit,fruitEmoji,hasFruitImage: !!fruitImage,hasBgImage: !!bgImage,wrap: wrapToggle.checked};
+      const blob = new Blob([JSON.stringify(cfg,null,2)],{type:'application/json'});
+      const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='snake_config.json'; a.click(); URL.revokeObjectURL(url);
+    });
+    function updateTouchVisibility(){
+      const tp = document.getElementById('touchPad');
+      if(window.innerWidth <= 900){ tp.style.display='grid'; } else tp.style.display='none';
+    }
+    window.addEventListener('resize', updateTouchVisibility);
+    
+    resizeCanvas(); initGame(); updateTouchVisibility(); requestAnimationFrame(loop);
+
+  </script>
+</body>
+</html>
+
